@@ -8,24 +8,26 @@ from ci.release_metadata import metadata
 class ReleaseMetadataTests(unittest.TestCase):
     def environment(self):
         return {
-            "GITHUB_REPOSITORY": "Owner/calendar", "GITHUB_SHA": "a" * 40,
+            "GITHUB_REPOSITORY": "Owner/zjuical-service", "GITHUB_SHA": "a" * 40,
             "GITHUB_REF": "refs/heads/main", "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1",
-            "PUBLISHED_IMAGE": "ghcr.io/owner/zjuical@sha256:" + "b" * 64,
+            "PUBLISHED_IMAGE": "ghcr.io/owner/zjuical-service@sha256:" + "b" * 64,
         }
 
     def test_release_binds_image_to_actual_source_run(self):
         result = metadata(self.environment())
         self.assertEqual(result["source"]["run_id"], 123)
-        self.assertEqual(result["source"]["repository"], "Owner/calendar")
+        self.assertEqual(result["source"]["repository"], "Owner/zjuical-service")
         self.assertEqual(result["source"]["commit"], "a" * 40)
 
     def test_mutable_or_foreign_images_and_forged_run_identity_are_rejected(self):
         for key, value in [
-            ("PUBLISHED_IMAGE", "ghcr.io/owner/zjuical:latest"),
-            ("PUBLISHED_IMAGE", "ghcr.io/other/zjuical@sha256:" + "b" * 64),
-            ("PUBLISHED_IMAGE", "ghcr.io/owner/zjuical@sha256:" + "b" * 64 + "\n"),
+            ("PUBLISHED_IMAGE", "ghcr.io/owner/zjuical-service:latest"),
+            ("PUBLISHED_IMAGE", "ghcr.io/other/zjuical-service@sha256:" + "b" * 64),
+            ("PUBLISHED_IMAGE", "ghcr.io/owner/zjuical@sha256:" + "b" * 64),
+            ("PUBLISHED_IMAGE", "ghcr.io/owner/zjuical-service@sha256:" + "b" * 64 + "\n"),
             ("GITHUB_SHA", "main"), ("GITHUB_RUN_ID", "0"),
             ("GITHUB_RUN_ATTEMPT", "1\n"), ("GITHUB_REF", "refs/pull/1/merge"),
+            ("GITHUB_REF", "refs/heads/feat/preview"),
         ]:
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 metadata({**self.environment(), key: value})
