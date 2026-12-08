@@ -12,8 +12,8 @@
 ## 本机开发
 
 ```sh
-git clone https://github.com/Ayanami-WU/zjuical-service.git
-cd zjuical-service
+git clone https://github.com/Ayanami-WU/zjuical-web.git
+cd zjuical-web
 python3 tools/init_service.py --new-install
 docker compose up -d --build
 ```
@@ -22,7 +22,7 @@ docker compose up -d --build
 
 ## 发布与部署
 
-PR 执行源码、JavaScript、镜像、真实 PostgreSQL/TLS 和原生 mTLS 检查，不发布镜像。仅本仓库 `main` 成功构建后发布 `ghcr.io/ayanami-wu/zjuical-service`，附带来源签名与 `published-image.json` / `.env`。
+PR 执行源码、JavaScript、镜像、真实 PostgreSQL/TLS 和原生 mTLS 检查，不发布镜像。仅本仓库 `main` 成功构建后发布 `ghcr.io/ayanami-wu/zjuical-web`，附带来源签名与 `published-image.json` / `.env`。
 
 部署采用校验过来源的不可变 `@sha256:` digest，先预生产验收，再将同一 digest 晋级生产。服务 CI 不直接部署平台，不包含学校凭据、真实课表或环境密钥。仓库、工作流与制品来源必须一致，不能沿用原仓库镜像的发布证明。
 

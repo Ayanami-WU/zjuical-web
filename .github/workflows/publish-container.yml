@@ -61,14 +61,14 @@ jobs:
           load: true
           push: false
           platforms: linux/amd64
-          tags: zjuical-service:ci
+          tags: zjuical-web:ci
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
       - name: Test image, PostgreSQL TLS and privilege handoff
         env:
           QA_TLS_FIXTURE: ${{ runner.temp }}/qa-tls
-        run: python ci/test_image.py --image zjuical-service:ci --postgres-container zjuical-pg-qa-ci --tls-fixture "$QA_TLS_FIXTURE"
+        run: python ci/test_image.py --image zjuical-web:ci --postgres-container zjuical-pg-qa-ci --tls-fixture "$QA_TLS_FIXTURE"
       - name: Resolve image name
         id: image
         run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
