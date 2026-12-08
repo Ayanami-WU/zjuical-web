@@ -17,7 +17,7 @@ def require_match(tested, published):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tested", default="zjuical-service:ci")
+    parser.add_argument("--tested", default="zjuical-web:ci")
     args = parser.parse_args()
     image = os.environ["PUBLISHED_IMAGE"]
     if not image.startswith("ghcr.io/") or "@sha256:" not in image:
