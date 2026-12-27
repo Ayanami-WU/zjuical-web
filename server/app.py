@@ -13,7 +13,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from server.capture_script import capture_script
-from server.ics_sources import SourceError, normalize_ics, validate_url
+from server.ics_sources import SourceError, normalize_ics, validate_source_url
 from server.login_bundle import local_login_bundle
 from server.settings import ROOT, Settings
 from server.store import Store, digest
@@ -164,7 +164,7 @@ def create_app(settings=None):
 
     @app.errorhandler(SourceError)
     def invalid_source(error):
-        messages = {"unsafe_url": "请使用公网 HTTPS ICS 链接（443 端口），不支持内网、登录凭据或片段标识",
+        messages = {"unsafe_url": "请使用公网 HTTPS ICS 链接（443 端口）或已登记的托管 ITP 链接",
                     "invalid_ics": "ICS 无效或过大：请提供单个 UTF-8 iCalendar 2.0 文件，事件需有 UID 和开始时间；最多 512 KiB"}
         return jsonify(error=messages.get(error.code, "ICS 来源暂时不可用")), 400
 
@@ -344,7 +344,7 @@ def create_app(settings=None):
         else:
             if "content" in data:
                 raise ValueError("链接来源不能同时上传文件")
-            url = validate_url(data.get("url"))
+            url = validate_source_url(data.get("url"), settings.managed_itp)
         try:
             store.save_source(owner, source_id=identity, kind=kind, name=name.strip(), content=content, url=url)
         except LookupError:
