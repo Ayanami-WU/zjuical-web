@@ -165,7 +165,7 @@ node --test tests/session-import.test.mjs tests/capture.test.mjs
 - 名称、链接和 ICS 缓存使用现有主密钥加密存储。管理状态仅显示链接域名，不返回可能包含读取密钥的完整链接。修改接口沿用管理会话、Origin、CSRF 和频率限制。
 - 拉取仅允许公网 HTTPS 443，检查每次 DNS 解析的全部地址，并固定连接到已校验地址，同时保持原域名的 TLS/SNI 验证。禁止内网、回环、链路本地、共享地址及 IPv6 过渡地址，不使用环境代理或学校会话。最多跟随 3 次跳转，限制下载与 gzip 解压大小，单次隔离任务最多 40 秒。
 
-运维可以额外登记一条 ITP 专用局域网订阅。Web 与 worker 均需设置 `ZJUICAL_ITP_SOURCE_CIDR`、`ZJUICAL_ITP_SOURCE_URL_FILE` 和 `ZJUICAL_ITP_SOURCE_CA_FILE`。CIDR 必须是 /24 或更窄的 RFC 1918 IPv4 网段。链接文件只放一条带读取凭据的 HTTPS 地址，主机必须是该网段内的 IPv4 字面量，路径格式为 `/feeds/itp/<token>.ics`。通过部署平台的私密文件注入链接，CA 文件仅放该来源的专用信任证书。
+运维可以额外登记一条 ITP 专用局域网订阅。Web 与 worker 均需设置 `ZJUICAL_ITP_SOURCE_CIDR`、`ZJUICAL_ITP_SOURCE_URL_FILE` 和 `ZJUICAL_ITP_SOURCE_CA_FILE`。CIDR 必须是 /24 至 /30 的 RFC 1918 IPv4 网段。链接文件只放一条带读取凭据的 HTTPS 地址，主机必须是该网段内的 IPv4 字面量，路径格式为 `/feeds/itp/<token>.ics`。通过部署平台的私密文件注入链接，CA 文件仅放该来源的专用信任证书。
 
 订阅管理页允许已登录用户提交与登记值完全一致的链接。worker 仅连接登记的地址、端口和路径，使用专用 CA 验证 TLS，无重定向。未登记的链接仍按公网 HTTPS 规则处理。移除任一侧配置前应先撤下或替换受影响的来源，以免刷新失败后继续保留上一次缓存。
 

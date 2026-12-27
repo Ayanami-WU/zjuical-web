@@ -66,8 +66,8 @@ def parse_ics(content):
                 uid = item.get("UID")
                 if not uid or isinstance(uid, list) or len(str(uid)) > 1024:
                     raise ValueError
-                for field in ("DTSTART", "DTEND", "DUE", "DTSTAMP", "RECURRENCE-ID"):
-                    value = item.get(field)
+                for property_name in ("DTSTART", "DTEND", "DUE", "DTSTAMP", "RECURRENCE-ID"):
+                    value = item.get(property_name)
                     if value is not None and (isinstance(value, list) or not hasattr(value, "dt")):
                         raise ValueError
                 if item.name == "VEVENT" and "DTSTART" not in item and not (
@@ -120,9 +120,9 @@ def merge_calendars(base, sources):
             else:
                 component["UID"] = uid_for(component["UID"])
                 component["SEQUENCE"] = source["revision"]
-                for field in ("DTSTAMP", "LAST-MODIFIED"):
-                    component.pop(field, None)
-                    component.add(field, modified)
+                for property_name in ("DTSTAMP", "LAST-MODIFIED"):
+                    component.pop(property_name, None)
+                    component.add(property_name, modified)
                 relations = component.get("RELATED-TO")
                 if relations is not None:
                     values = relations if isinstance(relations, list) else [relations]

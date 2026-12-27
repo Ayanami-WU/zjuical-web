@@ -14,12 +14,12 @@ verify-python:
   image: python:3.13-bookworm
   services:
     - name: postgres:18.4-trixie@sha256:4cc13dede823cab4e05290c7fb3350fb4e599ecabd9b07e6706b5d5e8f5bc929
-      alias: postgres
+      alias: zjuical-qa-postgres
   variables:
     FF_NETWORK_PER_BUILD: 'true'
     POSTGRES_DB: zjuical_qa
     POSTGRES_PASSWORD: disposable-ci-only
-    ZJUICAL_TEST_DATABASE_URL: postgresql://postgres:disposable-ci-only@postgres/zjuical_qa
+    ZJUICAL_TEST_DATABASE_URL: postgresql://postgres:disposable-ci-only@zjuical-qa-postgres/zjuical_qa
     ZJUICAL_TEST_ALLOW_RESET: 'yes'
   script:
     - python -m pip install --disable-pip-version-check -r requirements-dev.txt
