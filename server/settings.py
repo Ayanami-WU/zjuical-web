@@ -5,6 +5,8 @@ from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
 
+from server.ics_sources import ManagedITPSource
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -33,6 +35,7 @@ class Settings:
     peer_uri: str | None = None
     bind_host: str = "0.0.0.0"
     bind_port: int = 5273
+    managed_itp: ManagedITPSource | None = field(default=None, repr=False)
 
     def __post_init__(self):
         parsed = urlsplit(self.public_url)
@@ -105,4 +108,5 @@ class Settings:
             peer_uri=os.environ.get("ZJUICAL_PEER_URI"),
             bind_host=os.environ.get("ZJUICAL_BIND_HOST", "0.0.0.0"),
             bind_port=int(os.environ.get("PORT", "5273")),
+            managed_itp=ManagedITPSource.from_env(),
         )

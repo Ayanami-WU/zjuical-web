@@ -67,7 +67,7 @@
             <label>来源名称<input id="ics-name" required maxlength="80" placeholder="例如：实验安排、个人计划" autocomplete="off"></label>
             <label>来源方式<select id="ics-kind"><option value="upload">上传 ICS 文件</option><option value="url">添加托管 ICS 链接</option></select></label>
             <label id="ics-file-field">选择文件<input id="ics-file" type="file" accept=".ics,text/calendar" required><span class="help">UTF-8 编码的 .ics 文件，最大 512 KiB。以后在下方点“替换文件”更新同一来源。</span></label>
-            <label id="ics-url-field" hidden>ICS 链接<input id="ics-url" type="url" maxlength="2048" placeholder="https://example.com/calendar.ics" autocomplete="off" autocapitalize="off" spellcheck="false"><span class="help">公网 HTTPS 链接（443 端口）；后台定时更新，失败时保留上次内容。链接可能含读取密钥，请妥善保管。</span></label>
+            <label id="ics-url-field" hidden>ICS 链接<input id="ics-url" type="url" maxlength="2048" placeholder="https://example.com/calendar.ics" autocomplete="off" autocapitalize="off" spellcheck="false"><span class="help">支持公网 HTTPS 链接（443 端口）和已登记的托管 ITP 链接。后台定时更新，失败时保留上次内容。请妥善保管读取链接。</span></label>
             <div class="actions"><button id="ics-save" class="primary" type="submit">添加并合并</button><button id="ics-cancel" class="secondary" type="button" hidden>取消替换</button></div>
           </form>
           <p class="help">最多添加 10 个来源。替换已有来源会保留事件身份；删除来源会从订阅移除其事件。所有操作均保留原订阅链接。</p>

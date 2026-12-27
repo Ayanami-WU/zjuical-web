@@ -1,0 +1,80 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+    - when: never
+
+stages: [verify, publish, handoff]
+
+default:
+  tags: [ubuntu]
+
+verify-python:
+  stage: verify
+  image: python:3.13-bookworm
+  services:
+    - name: postgres:18.4-trixie@sha256:4cc13dede823cab4e05290c7fb3350fb4e599ecabd9b07e6706b5d5e8f5bc929
+      alias: postgres
+  variables:
+    FF_NETWORK_PER_BUILD: 'true'
+    POSTGRES_DB: zjuical_qa
+    POSTGRES_PASSWORD: disposable-ci-only
+    ZJUICAL_TEST_DATABASE_URL: postgresql://postgres:disposable-ci-only@postgres/zjuical_qa
+    ZJUICAL_TEST_ALLOW_RESET: 'yes'
+  script:
+    - python -m pip install --disable-pip-version-check -r requirements-dev.txt
+    - ruff check server tools tests ci
+    - |
+      python - <<'PY'
+      import os
+      import time
+      import psycopg
+
+      for _ in range(30):
+          try:
+              with psycopg.connect(os.environ["ZJUICAL_TEST_DATABASE_URL"], connect_timeout=2):
+                  break
+          except psycopg.OperationalError:
+              time.sleep(1)
+      else:
+          raise SystemExit("Disposable PostgreSQL is not ready")
+      PY
+    - python -m unittest discover -s tests -q
+
+verify-frontend:
+  stage: verify
+  image: node:22.14.0-bookworm@sha256:e5ddf893cc6aeab0e5126e4edae35aa43893e2836d1d246140167ccc2616f5d7
+  script:
+    - node --test tests/*.test.mjs
+
+publish:
+  stage: publish
+  image: python:3.12@sha256:4d560e5e396548fee7b4e83a476f4bfd1ec36aa6db02da7b0893107dec3fde26
+  tags: [buildkit]
+  needs: [verify-python, verify-frontend]
+  resource_group: zjuical-image
+  rules: &release
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+  script:
+    - bash ci/publish_gitlab.sh
+  artifacts:
+    paths: [published-image.env, build-metadata.json]
+    expire_in: 90 days
+
+handoff-service:
+  stage: handoff
+  rules: *release
+  when: manual
+  allow_failure: true
+  needs:
+    - job: publish
+      artifacts: false
+  inherit:
+    variables: false
+  trigger:
+    project: depart-software/deploy-manifests
+    branch: main
+    strategy: mirror
+    forward:
+      yaml_variables: false
+      pipeline_variables: false

@@ -22,7 +22,7 @@ docker compose up -d --build
 
 ## 发布与部署
 
-PR 执行源码、JavaScript、镜像、真实 PostgreSQL/TLS 和原生 mTLS 检查，不发布镜像。仅本仓库 `main` 成功构建后发布 `ghcr.io/ayanami-wu/zjuical-web`，附带来源签名与 `published-image.json` / `.env`。
+GitHub 是源码镜像，保留源码、JavaScript、镜像、真实 PostgreSQL/TLS 和原生 mTLS 验证。相同提交也推送到内网 GitLab，由其受保护的 `main` 构建镜像并发布到项目 Registry。Web 与 worker 采用 `published-image.env` 中同一个不可变镜像。
 
 部署采用校验过来源的不可变 `@sha256:` digest，先预生产验收，再将同一 digest 晋级生产。服务 CI 不直接部署平台，不包含学校凭据、真实课表或环境密钥。仓库、工作流与制品来源必须一致，不能沿用原仓库镜像的发布证明。
 

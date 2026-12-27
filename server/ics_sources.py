@@ -6,10 +6,15 @@ import http.client
 import io
 import ipaddress
 import json
+import os
+import re
 import socket
 import ssl
 import sys
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from hmac import compare_digest
+from pathlib import Path
 from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 
 from icalendar import Calendar
@@ -18,6 +23,9 @@ MAX_ICS_BYTES = 524288
 MAX_COMPONENTS = 2000
 MAX_SOURCES = 10
 SOURCE_ERRORS = {"unsafe_url", "invalid_ics", "source_unavailable", "timeout"}
+ITP_FEED_PATH = re.compile(r"/feeds/itp/[A-Za-z0-9_-]{43}\.ics")
+PRIVATE_LAN_NETWORKS = tuple(ipaddress.IPv4Network(value) for value in
+                             ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
 
 class SourceError(ValueError):
@@ -168,14 +176,61 @@ def validate_url(value):
         raise SourceError("unsafe_url") from None
 
 
+@dataclass(frozen=True)
+class ManagedITPSource:
+    """One operator-registered ITP feed; its capability URL is never logged."""
+
+    network: str
+    url: str = field(repr=False)
+    ca_file: str
+
+    def __post_init__(self):
+        try:
+            network = ipaddress.IPv4Network(self.network)
+            parts = urlsplit(self.url)
+            address = ipaddress.IPv4Address(parts.hostname)
+            port = parts.port
+            authority = f"{address}:{port}" if port is not None else str(address)
+            if (network.prefixlen < 24 or network.prefixlen > 30
+                    or not any(network.subnet_of(private) for private in PRIVATE_LAN_NETWORKS)
+                    or address not in network or address in (network.network_address, network.broadcast_address)
+                    or parts.scheme != "https" or parts.netloc != authority
+                    or port == 0 or not ITP_FEED_PATH.fullmatch(parts.path)
+                    or self.url != f"https://{authority}{parts.path}" or not self.ca_file):
+                raise ValueError
+        except (TypeError, ValueError):
+            raise ValueError("托管 ITP 来源配置无效") from None
+
+    @classmethod
+    def from_env(cls):
+        network = os.environ.get("ZJUICAL_ITP_SOURCE_CIDR")
+        url_file = os.environ.get("ZJUICAL_ITP_SOURCE_URL_FILE")
+        ca_file = os.environ.get("ZJUICAL_ITP_SOURCE_CA_FILE")
+        if not any((network, url_file, ca_file)):
+            return None
+        if not all((network, url_file, ca_file)):
+            raise ValueError("托管 ITP 来源需同时配置网段、链接文件和 CA 文件")
+        return cls(network, Path(url_file).read_text(encoding="utf-8").strip(), ca_file)
+
+    def matches(self, value):
+        return (isinstance(value, str) and value.isascii()
+                and compare_digest(value.encode("ascii"), self.url.encode("ascii")))
+
+
+def validate_source_url(value, managed_itp):
+    if managed_itp is not None and managed_itp.matches(value):
+        return managed_itp.url
+    return validate_url(value)
+
+
 class PinnedHTTPSConnection(http.client.HTTPSConnection):
     """Keep TLS SNI/certificate verification on the hostname, connect to vetted IP."""
-    def __init__(self, host, address):
-        super().__init__(host, 443, timeout=10, context=ssl.create_default_context())
+    def __init__(self, host, address, *, port=443, context=None):
+        super().__init__(host, port, timeout=10, context=context or ssl.create_default_context())
         self.address = address
 
     def connect(self):
-        sock = socket.create_connection((self.address, 443), self.timeout)
+        sock = socket.create_connection((self.address, self.port), self.timeout)
         try:
             self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
         except BaseException:
@@ -183,8 +238,47 @@ class PinnedHTTPSConnection(http.client.HTTPSConnection):
             raise
 
 
-def download_ics(url):
-    """No proxy environment, cookies, credentials, internal addresses or DNS rebind."""
+def request_calendar(connection, path):
+    connection.request("GET", path, headers={"Accept": "text/calendar, */*;q=0.1",
+                       "Accept-Encoding": "identity", "User-Agent": "ZJUCalendar/1.0"})
+    return connection.getresponse()
+
+
+def read_calendar(response):
+    if response.status != 200:
+        raise SourceError("source_unavailable")
+    content = response.read(MAX_ICS_BYTES + 1)
+    if len(content) > MAX_ICS_BYTES:
+        raise SourceError("invalid_ics")
+    encoding = response.getheader("Content-Encoding", "identity").lower()
+    if encoding == "gzip":
+        with gzip.GzipFile(fileobj=io.BytesIO(content)) as archive:
+            content = archive.read(MAX_ICS_BYTES + 1)
+    elif encoding not in {"", "identity"}:
+        raise SourceError("invalid_ics")
+    if len(content) > MAX_ICS_BYTES:
+        raise SourceError("invalid_ics")
+    try:
+        return normalize_ics(content.decode("utf-8-sig"))
+    except UnicodeError:
+        raise SourceError("invalid_ics") from None
+
+
+def download_managed_itp(source):
+    parts = urlsplit(source.url)
+    context = ssl.create_default_context(cafile=source.ca_file)
+    connection = PinnedHTTPSConnection(parts.hostname, parts.hostname, port=parts.port or 443, context=context)
+    try:
+        # A managed fetch uses only its registered path and never follows redirects.
+        return read_calendar(request_calendar(connection, parts.path))
+    finally:
+        connection.close()
+
+
+def download_ics(url, managed_itp=None):
+    """Public HTTPS fetching, with an independent exact-match managed ITP path."""
+    if managed_itp is not None and managed_itp.matches(url):
+        return download_managed_itp(managed_itp)
     for _ in range(4):
         url = validate_url(url)
         parts = urlsplit(url)
@@ -195,32 +289,14 @@ def download_ics(url):
         connection = PinnedHTTPSConnection(parts.hostname, addresses[0][4][0])
         try:
             target = parts.path + ("?" + parts.query if parts.query else "")
-            connection.request("GET", target, headers={"Accept": "text/calendar, */*;q=0.1",
-                               "Accept-Encoding": "identity", "User-Agent": "ZJUCalendar/1.0"})
-            response = connection.getresponse()
+            response = request_calendar(connection, target)
             if response.status in {301, 302, 303, 307, 308}:
                 location = response.getheader("Location")
                 if not location:
                     raise SourceError("source_unavailable")
                 url = urljoin(url, location)
                 continue
-            if response.status != 200:
-                raise SourceError("source_unavailable")
-            content = response.read(MAX_ICS_BYTES + 1)
-            if len(content) > MAX_ICS_BYTES:
-                raise SourceError("invalid_ics")
-            encoding = response.getheader("Content-Encoding", "identity").lower()
-            if encoding == "gzip":
-                with gzip.GzipFile(fileobj=io.BytesIO(content)) as archive:
-                    content = archive.read(MAX_ICS_BYTES + 1)
-            elif encoding not in {"", "identity"}:
-                raise SourceError("invalid_ics")
-            if len(content) > MAX_ICS_BYTES:
-                raise SourceError("invalid_ics")
-            try:
-                return normalize_ics(content.decode("utf-8-sig"))
-            except UnicodeError:
-                raise SourceError("invalid_ics") from None
+            return read_calendar(response)
         finally:
             connection.close()
     raise SourceError("source_unavailable")
@@ -229,7 +305,7 @@ def download_ics(url):
 def main():
     try:
         payload = json.loads(sys.stdin.read(8193))
-        result = {"calendar": download_ics(payload["url"])}
+        result = {"calendar": download_ics(payload["url"], ManagedITPSource.from_env())}
     except SourceError as error:
         result = {"error": error.code}
     except BaseException:
